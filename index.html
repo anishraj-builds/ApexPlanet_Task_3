@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="ApexPlanet Task-3 interactive sales deep-dive dashboard with KPI analysis, revenue analysis, and RFM customer segmentation.">
+
+    <title>ApexPlanet Sales Deep-Dive Dashboard</title>
+
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        :root {
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --blue: #2563eb;
+            --blue-dark: #1d4ed8;
+            --green: #10b981;
+            --orange: #f59e0b;
+            --purple: #7c3aed;
+            --cyan: #0ea5e9;
+            --danger: #dc2626;
+            --shadow: 0 4px 18px rgba(15, 23, 42, 0.07);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 24px;
+            background: var(--bg);
+            color: var(--text);
+            font-family: Arial, Helvetica, sans-serif;
+        }
+
+        .container {
+            width: min(1500px, 100%);
+            margin: 0 auto;
+        }
+
+        header {
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 32px;
+            line-height: 1.2;
+        }
+
+        .subtitle {
+            margin-top: 7px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            background: var(--card);
+            padding: 16px;
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            box-shadow: var(--shadow);
+            margin-bottom: 18px;
+        }
+
+        .filter {
+            min-width: 190px;
+            flex: 1 1 190px;
+        }
+
+        .filter label {
+            display: block;
+            margin-bottom: 6px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        select,
+        button {
+            width: 100%;
+            min-height: 42px;
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        select {
+            padding: 9px 12px;
+            background: white;
+            border: 1px solid #cbd5e1;
+            color: var(--text);
+        }
+
+        button {
+            padding: 9px 16px;
+            border: 0;
+            background: var(--blue);
+            color: white;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: var(--blue-dark);
+        }
+
+        .reset-wrap {
+            flex: 0 0 155px;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
+        }
+
+        .card {
+            min-height: 115px;
+            padding: 18px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            box-shadow: var(--shadow);
+        }
+
+        .card-label {
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+
+        .card-value {
+            margin-top: 9px;
+            font-size: 25px;
+            font-weight: 800;
+            line-height: 1.15;
+        }
+
+        .card-description {
+            margin-top: 7px;
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.3;
+        }
+
+        .insight {
+            padding: 16px 18px;
+            margin-bottom: 18px;
+            background: #eff6ff;
+            border-left: 5px solid var(--blue);
+            border-radius: 9px;
+            line-height: 1.55;
+            box-shadow: var(--shadow);
+        }
+
+        .insight-title {
+            margin-bottom: 4px;
+            font-weight: 800;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .panel {
+            min-width: 0;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .chart {
+            width: 100%;
+            height: 410px;
+        }
+
+        .panel-wide {
+            grid-column: 1 / -1;
+        }
+
+        .status {
+            margin-top: 14px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .error {
+            color: var(--danger);
+            font-weight: 700;
+        }
+
+        .footer {
+            margin-top: 18px;
+            padding: 12px 4px 4px;
+            color: var(--muted);
+            font-size: 11px;
+            line-height: 1.5;
+            text-align: center;
+        }
+
+        .loading {
+            padding: 28px;
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+        }
+
+        @media (max-width: 1100px) {
+            .cards {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 800px) {
+            body {
+                padding: 12px;
+            }
+
+            .cards,
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .panel-wide {
+                grid-column: auto;
+            }
+
+            .reset-wrap {
+                flex: 1 1 190px;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <header>
+        <h1>ApexPlanet Sales Deep-Dive Dashboard</h1>
+        <div class="subtitle">
+            Interactive RFM segmentation and commercial performance view
+            <span id="dateRange">| Data period: loading...</span>
+        </div>
+    </header>
+
+    <section class="toolbar" aria-label="Dashboard filters">
+
+        <div class="filter">
+            <label for="categoryFilter">Category</label>
+            <select id="categoryFilter">
+                <option value="All">All Categories</option>
+            </select>
+        </div>
+
+        <div class="filter">
+            <label for="cityFilter">City</label>
+            <select id="cityFilter">
+                <option value="All">All Cities</option>
+            </select>
+        </div>
+
+        <div class="filter">
+            <label for="genderFilter">Gender</label>
+            <select id="genderFilter">
+                <option value="All">All Genders</option>
+            </select>
+        </div>
+
+        <div class="filter">
+            <label for="productFilter">Product</label>
+            <select id="productFilter">
+                <option value="All">All Products</option>
+            </select>
+        </div>
+
+        <div class="reset-wrap">
+            <label>&nbsp;</label>
+            <button id="resetBtn" type="button">Reset Filters</button>
+        </div>
+
+    </section>
+
+    <section class="cards" aria-label="Key performance indicators">
+
+        <div class="card">
+            <div class="card-label">Revenue</div>
+            <div class="card-value" id="kpiRevenue">Loading...</div>
+            <div class="card-description">Total sales revenue</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Orders</div>
+            <div class="card-value" id="kpiOrders">Loading...</div>
+            <div class="card-description">Distinct orders</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Customers</div>
+            <div class="card-value" id="kpiCustomers">Loading...</div>
+            <div class="card-description">Unique customers</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Average Order Value</div>
+            <div class="card-value" id="kpiAov">Loading...</div>
+            <div class="card-description">Revenue ÷ orders</div>
+        </div>
+
+        <div class="card">
+            <div class="card-label">Repeat Customer Rate</div>
+            <div class="card-value" id="kpiRepeat">Loading...</div>
+            <div class="card-description">Customers with 2+ orders</div>
+        </div>
+
+    </section>
+
+    <section class="insight" id="insightBox">
+        <div class="insight-title">Deep-Dive Focus</div>
+        <div>Loading dashboard data...</div>
+    </section>
+
+    <section class="insight" aria-label="RFM segment definitions">
+        <div class="insight-title">RFM Segment Definitions</div>
+        <div>
+            <strong>Loyal High-Value:</strong>
+            Repeat customers with high total revenue.
+            <br>
+            <strong>Repeat Customers:</strong>
+            Customers with two or more orders.
+            <br>
+            <strong>High-Value One-Time:</strong>
+            One-time customers with high total revenue.
+            <br>
+            <strong>Recent Customers:</strong>
+            One-time customers with recent purchases.
+            <br>
+            <strong>At-Risk / One-Time:</strong>
+            One-time customers requiring reactivation.
+        </div>
+    </section>
+
+    <section class="insight" id="recommendationsBox" aria-label="Business recommendations">
+        <div class="insight-title">Business Recommendations</div>
+        <div id="recommendationContent">
+            Loading recommendations...
+        </div>
+    </section>
+
+    <section class="dashboard-grid">
+
+        <div class="panel">
+            <div id="monthlyChart" class="chart"></div>
+        </div>
+
+        <div class="panel">
+            <div id="categoryChart" class="chart"></div>
+        </div>
+
+        <div class="panel">
+            <div id="cityChart" class="chart"></div>
+        </div>
+
+        <div class="panel">
+            <div id="segmentRevenueChart" class="chart"></div>
+        </div>
+
+        <div class="panel panel-wide">
+            <div id="segmentCustomerChart" class="chart"></div>
+        </div>
+
+    </section>
+
+    <div class="status" id="status" role="status" aria-live="polite">
+        Loading Excel dataset...
+    </div>
+
+    <div class="footer">
+        Source: ApexPlanet sales dataset | Analysis: KPI, revenue and RFM customer segmentation
+    </div>
+
+</div>
+
+<script>
+"use strict";
+
+const DATA_FILE = "./data/ApexPlanet_DataAnalytics_Dataset.xlsx";
+
+const HIGH_VALUE_THRESHOLD = 214000;
+const RECENT_DAYS_THRESHOLD = 82;
+
+const SEGMENT_ORDER = [
+    "High-Value One-Time",
+    "At-Risk / One-Time",
+    "Loyal High-Value",
+    "Recent Customers",
+    "Repeat Customers"
+];
+
+let records = [];
+
+
+function formatMoney(value) {
+    return "₹" + Math.round(Number(value) || 0).toLocaleString("en-IN");
+}
+
+
+function formatNumber(value) {
+    return (Number(value) || 0).toLocaleString("en-IN");
+}
+
+
+function normalize(value) {
+    if (value === null || value === undefined || value === "") {
+        return "Unknown";
+    }
+
+    return String(value).trim();
+}
+
+
+function parseDate(value) {
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+        return value;
+    }
+
+    if (typeof value === "number") {
+        const parsed = XLSX.SSF.parse_date_code(value);
+
+        return new Date(
+            parsed.y,
+            parsed.m - 1,
+            parsed.d
+        );
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return null;
+    }
+
+    return date;
+}
+
+
+function formatISODate(value) {
+    const date = parseDate(value);
+
+    if (!date) {
+        return "Unknown";
+    }
+
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+
+function monthKey(value) {
+    const date = parseDate(value);
+
+    if (!date) {
+        return "Unknown";
+    }
+
+    return (
+        date.getFullYear() +
+        "-" +
+        String(date.getMonth() + 1).padStart(2, "0")
+    );
+}
+
+
+function getSegment(customer) {
+
+    if (
+        customer.Frequency >= 2 &&
+        customer.Monetary >= HIGH_VALUE_THRESHOLD
+    ) {
+        return "Loyal High-Value";
+    }
+
+    if (customer.Frequency >= 2) {
+        return "Repeat Customers";
+    }
+
+    if (
+        customer.Frequency === 1 &&
+        customer.Monetary >= HIGH_VALUE_THRESHOLD
+    ) {
+        return "High-Value One-Time";
+    }
+
+    if (
+        customer.Frequency === 1 &&
+        customer.Recency <= RECENT_DAYS_THRESHOLD
+    ) {
+        return "Recent Customers";
+    }
+
+    return "At-Risk / One-Time";
+}
+
+
+function getSelectedValue(id) {
+    return document.getElementById(id).value;
+}
+
+
+function getFilteredRecords() {
+
+    const category = getSelectedValue("categoryFilter");
+    const city = getSelectedValue("cityFilter");
+    const gender = getSelectedValue("genderFilter");
+    const product = getSelectedValue("productFilter");
+
+    return records.filter(row => {
+
+        return (
+            (category === "All" || row.Category === category) &&
+            (city === "All" || row.City === city) &&
+            (gender === "All" || row.Gender === gender) &&
+            (product === "All" || row.Product === product)
+        );
+    });
+}
+
+
+function calculateRFM(data) {
+
+    if (!data.length) {
+        return [];
+    }
+
+    const validDates = data
+        .map(row => parseDate(row.Order_Date))
+        .filter(Boolean);
+
+    if (!validDates.length) {
+        return [];
+    }
+
+    const maxDate = new Date(
+        Math.max(...validDates.map(date => date.getTime()))
+    );
+
+    const referenceDate = new Date(maxDate);
+    referenceDate.setDate(referenceDate.getDate() + 1);
+
+    const customerMap = new Map();
+
+    data.forEach(row => {
+
+        const customerId = row.Customer_ID;
+        const orderDate = parseDate(row.Order_Date);
+
+        if (!customerMap.has(customerId)) {
+            customerMap.set(customerId, {
+                Customer_ID: customerId,
+                Last_Order_Date: orderDate,
+                Frequency: 0,
+                Monetary: 0,
+                Order_Set: new Set()
+            });
+        }
+
+        const customer = customerMap.get(customerId);
+
+        if (
+            orderDate &&
+            (
+                !customer.Last_Order_Date ||
+                orderDate > customer.Last_Order_Date
+            )
+        ) {
+            customer.Last_Order_Date = orderDate;
+        }
+
+        customer.Order_Set.add(row.Order_ID);
+        customer.Monetary += Number(row.Revenue) || 0;
+    });
+
+    return Array.from(customerMap.values()).map(customer => {
+
+        customer.Frequency = customer.Order_Set.size;
+
+        customer.Recency = customer.Last_Order_Date
+            ? Math.floor(
+                (
+                    referenceDate.getTime() -
+                    customer.Last_Order_Date.getTime()
+                ) /
+                (1000 * 60 * 60 * 24)
+            )
+            : 999999;
+
+        customer.Orders = customer.Frequency;
+        customer.Segment = getSegment(customer);
+
+        delete customer.Order_Set;
+
+        return customer;
+    });
+}
+
+
+function updateKPIs(data, rfm) {
+
+    const revenue = data.reduce(
+        (total, row) => total + (Number(row.Revenue) || 0),
+        0
+    );
+
+    const orders = new Set(
+        data.map(row => row.Order_ID)
+    ).size;
+
+    const customers = new Set(
+        data.map(row => row.Customer_ID)
+    ).size;
+
+    const aov = orders ? revenue / orders : 0;
+
+    const repeatCustomers = rfm.filter(
+        customer => customer.Frequency >= 2
+    ).length;
+
+    const repeatRate = customers
+        ? (repeatCustomers / customers) * 100
+        : 0;
+
+    document.getElementById("kpiRevenue").textContent =
+        formatMoney(revenue);
+
+    document.getElementById("kpiOrders").textContent =
+        formatNumber(orders);
+
+    document.getElementById("kpiCustomers").textContent =
+        formatNumber(customers);
+
+    document.getElementById("kpiAov").textContent =
+        formatMoney(aov);
+
+    document.getElementById("kpiRepeat").textContent =
+        repeatRate.toFixed(1) + "%";
+
+
+    const segmentRevenue = Object.fromEntries(
+        SEGMENT_ORDER.map(segment => [segment, 0])
+    );
+
+    rfm.forEach(customer => {
+        segmentRevenue[customer.Segment] += customer.Monetary;
+    });
+
+    const totalRevenue = data.reduce(
+        (total, row) => total + (Number(row.Revenue) || 0),
+        0
+    );
+
+    const highValueRevenue =
+        segmentRevenue["High-Value One-Time"] || 0;
+
+    const highValueRevenueRate = totalRevenue
+        ? (highValueRevenue / totalRevenue) * 100
+        : 0;
+
+    const insightBox =
+        document.getElementById("insightBox");
+
+    insightBox.innerHTML = `
+        <div class="insight-title">Deep-Dive Focus</div>
+        <div>
+            High-Value One-Time customers represent
+            <strong>${formatMoney(highValueRevenue)}</strong>,
+            or <strong>${highValueRevenueRate.toFixed(1)}%</strong>
+            of revenue in the current filter view.
+            The main business opportunity is converting
+            high-value one-time buyers into repeat customers.
+        </div>
+    `;
+
+    const segmentCustomersForRecommendations = Object.fromEntries(
+        SEGMENT_ORDER.map(segment => [segment, 0])
+    );
+
+    rfm.forEach(customer => {
+        segmentCustomersForRecommendations[customer.Segment] += 1;
+    });
+
+    document.getElementById("recommendationContent").innerHTML = `
+        <div>
+            <strong>1. High-Value One-Time customers:</strong>
+            ${formatNumber(segmentCustomersForRecommendations["High-Value One-Time"])}
+            customers contribute ${formatMoney(highValueRevenue)}.
+            Prioritize targeted second-purchase campaigns, personalized product recommendations,
+            and relevant follow-up offers.
+        </div>
+        <div style="margin-top: 8px;">
+            <strong>2. At-Risk / One-Time customers:</strong>
+            ${formatNumber(segmentCustomersForRecommendations["At-Risk / One-Time"])}
+            customers require reactivation activity. Test win-back communication and
+            identify barriers preventing a second purchase.
+        </div>
+        <div style="margin-top: 8px;">
+            <strong>3. Loyal High-Value customers:</strong>
+            ${formatNumber(segmentCustomersForRecommendations["Loyal High-Value"])}
+            customers generate ${formatMoney(
+                segmentRevenue["Loyal High-Value"] || 0
+            )}.
+            Use VIP retention and personalized recommendations.
+        </div>
+        <div style="margin-top: 8px;">
+            <strong>4. Repeat customer rate:</strong>
+            ${repeatRate.toFixed(1)}%.
+            Prioritize second-purchase conversion and measure the change after campaign testing.
+        </div>
+    `;
+}
+
+
+function chartLayout(title, extra = {}) {
+
+    return {
+        title: {
+            text: title,
+            x: 0.03,
+            xanchor: "left",
+            font: {
+                size: 18,
+                color: "#0f172a"
+            }
+        },
+
+        paper_bgcolor: "#ffffff",
+        plot_bgcolor: "#ffffff",
+
+        margin: {
+            l: 60,
+            r: 25,
+            t: 65,
+            b: 65
+        },
+
+        font: {
+            family: "Arial, Helvetica, sans-serif",
+            color: "#0f172a"
+        },
+
+        hoverlabel: {
+            bgcolor: "#0f172a",
+            font: {
+                color: "#ffffff"
+            }
+        },
+
+        ...extra
+    };
+}
+
+
+const chartConfig = {
+    responsive: true,
+    displaylogo: false,
+    modeBarButtonsToRemove: [
+        "lasso2d",
+        "select2d"
+    ]
+};
+
+
+function updateMonthlyChart(data) {
+
+    const monthly = {};
+
+    data.forEach(row => {
+
+        const month = monthKey(row.Order_Date);
+
+        if (month !== "Unknown") {
+            monthly[month] =
+                (monthly[month] || 0) +
+                (Number(row.Revenue) || 0);
+        }
+    });
+
+    const months = Object.keys(monthly).sort();
+
+    Plotly.react(
+        "monthlyChart",
+        [{
+            x: months,
+            y: months.map(month => monthly[month]),
+            type: "bar",
+            marker: {
+                color: "#2563eb"
+            },
+            hovertemplate:
+                "%{x}<br>" +
+                "Revenue: ₹%{y:,.0f}" +
+                "<extra></extra>"
+        }],
+        chartLayout(
+            "Monthly Revenue",
+            {
+                xaxis: {
+                    title: "Month"
+                },
+                yaxis: {
+                    title: "Revenue",
+                    tickformat: "~s"
+                }
+            }
+        ),
+        chartConfig
+    );
+}
+
+
+function updateCategoryChart(data) {
+
+    const values = {};
+
+    data.forEach(row => {
+
+        values[row.Category] =
+            (values[row.Category] || 0) +
+            (Number(row.Revenue) || 0);
+    });
+
+    const entries = Object.entries(values)
+        .sort((a, b) => b[1] - a[1]);
+
+    Plotly.react(
+        "categoryChart",
+        [{
+            x: entries.map(item => item[1]),
+            y: entries.map(item => item[0]),
+            type: "bar",
+            orientation: "h",
+            marker: {
+                color: "#10b981"
+            },
+            hovertemplate:
+                "%{y}<br>" +
+                "Revenue: ₹%{x:,.0f}" +
+                "<extra></extra>"
+        }],
+        chartLayout(
+            "Revenue by Category",
+            {
+                xaxis: {
+                    title: "Revenue",
+                    tickformat: "~s"
+                },
+                yaxis: {
+                    automargin: true
+                }
+            }
+        ),
+        chartConfig
+    );
+}
+
+
+function updateCityChart(data) {
+
+    const values = {};
+
+    data.forEach(row => {
+
+        values[row.City] =
+            (values[row.City] || 0) +
+            (Number(row.Revenue) || 0);
+    });
+
+    const entries = Object.entries(values)
+        .sort((a, b) => b[1] - a[1]);
+
+    Plotly.react(
+        "cityChart",
+        [{
+            x: entries.map(item => item[0]),
+            y: entries.map(item => item[1]),
+            type: "bar",
+            marker: {
+                color: "#f59e0b"
+            },
+            hovertemplate:
+                "%{x}<br>" +
+                "Revenue: ₹%{y:,.0f}" +
+                "<extra></extra>"
+        }],
+        chartLayout(
+            "Revenue by City",
+            {
+                xaxis: {
+                    title: "City",
+                    tickangle: -35,
+                    automargin: true
+                },
+                yaxis: {
+                    title: "Revenue",
+                    tickformat: "~s"
+                }
+            }
+        ),
+        chartConfig
+    );
+}
+
+
+function updateRFMCharts(rfm) {
+
+    const segmentRevenue = Object.fromEntries(
+        SEGMENT_ORDER.map(segment => [segment, 0])
+    );
+
+    const segmentCustomers = Object.fromEntries(
+        SEGMENT_ORDER.map(segment => [segment, 0])
+    );
+
+    rfm.forEach(customer => {
+
+        segmentRevenue[customer.Segment] +=
+            customer.Monetary;
+
+        segmentCustomers[customer.Segment] += 1;
+    });
+
+
+    Plotly.react(
+        "segmentRevenueChart",
+        [{
+            x: SEGMENT_ORDER,
+            y: SEGMENT_ORDER.map(
+                segment => segmentRevenue[segment]
+            ),
+            type: "bar",
+            marker: {
+                color: "#7c3aed"
+            },
+            hovertemplate:
+                "%{x}<br>" +
+                "Revenue: ₹%{y:,.0f}" +
+                "<extra></extra>"
+        }],
+        chartLayout(
+            "Revenue by RFM Segment",
+            {
+                xaxis: {
+                    title: "RFM Segment",
+                    tickangle: -30,
+                    automargin: true
+                },
+                yaxis: {
+                    title: "Revenue",
+                    tickformat: "~s"
+                }
+            }
+        ),
+        chartConfig
+    );
+
+
+    Plotly.react(
+        "segmentCustomerChart",
+        [{
+            x: SEGMENT_ORDER,
+            y: SEGMENT_ORDER.map(
+                segment => segmentCustomers[segment]
+            ),
+            type: "bar",
+            marker: {
+                color: "#0ea5e9"
+            },
+            customdata: SEGMENT_ORDER.map(
+                segment => rfm.length
+                    ? (segmentCustomers[segment] / rfm.length) * 100
+                    : 0
+            ),
+            hovertemplate:
+                "%{x}<br>" +
+                "Customers: %{y:,}<br>" +
+                "Customer Share: %{customdata:.1f}%" +
+                "<extra></extra>"
+        }],
+        chartLayout(
+            "Customers by RFM Segment",
+            {
+                xaxis: {
+                    title: "RFM Segment",
+                    tickangle: -30,
+                    automargin: true
+                },
+                yaxis: {
+                    title: "Customers",
+                    tickformat: ",d"
+                }
+            }
+        ),
+        chartConfig
+    );
+}
+
+
+function updateDashboard() {
+
+    const filteredData = getFilteredRecords();
+
+    const rfm = calculateRFM(filteredData);
+
+    updateKPIs(
+        filteredData,
+        rfm
+    );
+
+    updateMonthlyChart(
+        filteredData
+    );
+
+    updateCategoryChart(
+        filteredData
+    );
+
+    updateCityChart(
+        filteredData
+    );
+
+    updateRFMCharts(
+        rfm
+    );
+
+    document.getElementById("status").textContent =
+        `Showing ${formatNumber(filteredData.length)} records and ${formatNumber(rfm.length)} customers.`;
+}
+
+
+function populateFilter(id, values) {
+
+    const select =
+        document.getElementById(id);
+
+    const uniqueValues =
+        [...new Set(values)]
+            .filter(value => value !== "Unknown")
+            .sort(
+                (a, b) =>
+                    a.localeCompare(
+                        b,
+                        undefined,
+                        { numeric: true }
+                    )
+            );
+
+    uniqueValues.forEach(value => {
+
+        const option =
+            document.createElement("option");
+
+        option.value = value;
+        option.textContent = value;
+
+        select.appendChild(option);
+    });
+}
+
+
+function resetFilters() {
+
+    [
+        "categoryFilter",
+        "cityFilter",
+        "genderFilter",
+        "productFilter"
+    ].forEach(id => {
+        document.getElementById(id).value = "All";
+    });
+
+    updateDashboard();
+}
+
+
+function normalizeExcelRows(rawRows) {
+
+    return rawRows
+        .map(row => ({
+            Order_ID: normalize(row.Order_ID),
+            Order_Date: row.Order_Date,
+            Customer_ID: normalize(row.Customer_ID),
+            Gender: normalize(row.Gender),
+            City: normalize(row.City),
+            Product: normalize(row.Product),
+            Category: normalize(row.Category),
+            Quantity: Number(row.Quantity) || 0,
+            Revenue: Number(row.Total_Sales) || 0
+        }))
+        .filter(row =>
+            row.Order_ID !== "Unknown" &&
+            row.Customer_ID !== "Unknown" &&
+            parseDate(row.Order_Date) !== null
+        );
+}
+
+
+async function loadWorkbook() {
+
+    const status =
+        document.getElementById("status");
+
+    try {
+
+        status.textContent =
+            "Loading Excel dataset...";
+
+        const response =
+            await fetch(DATA_FILE, {
+                cache: "no-store"
+            });
+
+        if (!response.ok) {
+            throw new Error(
+                `Unable to load dataset. HTTP ${response.status}.`
+            );
+        }
+
+        const buffer =
+            await response.arrayBuffer();
+
+        const workbook =
+            XLSX.read(buffer, {
+                type: "array",
+                cellDates: true
+            });
+
+        if (!workbook.SheetNames.length) {
+            throw new Error(
+                "The Excel workbook does not contain a worksheet."
+            );
+        }
+
+        const worksheet =
+            workbook.Sheets[
+                workbook.SheetNames[0]
+            ];
+
+        const rawRows =
+            XLSX.utils.sheet_to_json(
+                worksheet,
+                {
+                    defval: null
+                }
+            );
+
+        records =
+            normalizeExcelRows(rawRows);
+
+        if (!records.length) {
+            throw new Error(
+                "No valid sales records were found in the first worksheet."
+            );
+        }
+
+        populateFilter(
+            "categoryFilter",
+            records.map(row => row.Category)
+        );
+
+        populateFilter(
+            "cityFilter",
+            records.map(row => row.City)
+        );
+
+        populateFilter(
+            "genderFilter",
+            records.map(row => row.Gender)
+        );
+
+        populateFilter(
+            "productFilter",
+            records.map(row => row.Product)
+        );
+
+        const dates =
+            records
+                .map(row => parseDate(row.Order_Date))
+                .filter(Boolean)
+                .sort(
+                    (a, b) => a - b
+                );
+
+        if (dates.length) {
+
+            document.getElementById(
+                "dateRange"
+            ).textContent =
+                `| Data period: ${formatISODate(dates[0])} to ${formatISODate(dates[dates.length - 1])}`;
+        }
+
+        updateDashboard();
+
+        const sourceRowCount = rawRows.length;
+        const validRowCount = records.length;
+        const excludedRowCount = sourceRowCount - validRowCount;
+
+        status.textContent =
+            excludedRowCount > 0
+                ? `Loaded ${formatNumber(validRowCount)} valid sales records from Excel. ${formatNumber(excludedRowCount)} invalid rows were excluded.`
+                : `Loaded ${formatNumber(validRowCount)} valid sales records from Excel.`;
+
+
+    } catch (error) {
+
+        console.error(error);
+
+        status.innerHTML =
+            `<span class="error">${error.message}</span>`;
+
+        document.getElementById(
+            "insightBox"
+        ).innerHTML = `
+            <div class="insight-title">Dashboard Error</div>
+            <div>
+                ${error.message}
+                <br><br>
+                Start the dashboard from the project folder using:
+                <br>
+                <strong>python -m http.server 8000</strong>
+                <br><br>
+                Then open:
+                <strong>http://localhost:8000</strong>
+            </div>
+        `;
+    }
+}
+
+
+[
+    "categoryFilter",
+    "cityFilter",
+    "genderFilter",
+    "productFilter"
+].forEach(id => {
+
+    document.getElementById(id)
+        .addEventListener(
+            "change",
+            updateDashboard
+        );
+});
+
+
+document.getElementById("resetBtn")
+    .addEventListener(
+        "click",
+        resetFilters
+    );
+
+
+loadWorkbook();
+
+</script>
+
+</body>
+</html>
